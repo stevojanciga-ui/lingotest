@@ -13,7 +13,7 @@ Hravý tréner slovíčok pre deti. Rodič si založí účet, pridá profily de
    V Authentication → URL Configuration nastav *Site URL* na adresu webu z Vercelu.
 2. **Vercel**: Add New → Project → vyber tento repozitár → Environment Variables:
    - `SUPABASE_URL` – Project URL zo Supabase (Settings → API)
-   - `SUPABASE_ANON_KEY` – anon public key zo Supabase
+   - `SUPABASE_PUBLISHABLE_KEY` – publishable key zo Supabase (sb_publishable_…; funguje aj starší anon key pod názvom `SUPABASE_ANON_KEY`)
    - `ANTHROPIC_API_KEY` – kľúč z console.anthropic.com
    - `AI_DAILY_LIMIT` (nepovinné) – koľko AI volaní denne na účet, predvolene 60
    → Deploy.
