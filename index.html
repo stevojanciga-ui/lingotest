@@ -113,6 +113,10 @@ textarea{resize:vertical}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .board{list-style:none;padding:0;margin:16px 0}.brow{display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:8px}.brow.me{border-color:var(--blue);background:var(--tint)}.rank{width:32px;text-align:center;font-size:20px}.bname{flex:1;font-weight:800}.bxp{color:var(--blue)}
 .lvls{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}.lvls input{position:absolute;opacity:0}.lvls span{display:grid;gap:2px;text-align:center;padding:8px 4px;border:2px solid var(--line);border-radius:14px;cursor:pointer}.lvls b{color:#c98a00;font-size:14px;letter-spacing:-1px}.lvls small{font-size:11px;color:var(--mute)}.lvls input:checked+span{border-color:var(--blue);background:var(--tint)}.lvls input:focus-visible+span{outline:3px solid var(--blue)}@media(max-width:480px){.lvls small{font-size:10px}}
+.streakcard{padding:14px 18px}.srow{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}.srow b{font-size:20px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:10px 0 4px}.wd{display:grid;justify-items:center;gap:2px;padding:6px 0;border-radius:12px;background:var(--tint)}.wd small{font-size:12px;color:var(--mute);font-weight:800}.wd span{font-size:20px;min-height:26px}
+.wd.on{background:light-dark(#fff1d6,#3a2a08)}.wd.fz{background:light-dark(#e3f4ff,#0f2a3d)}.wd.today{outline:3px solid var(--blue)}
+.streakpop{display:grid;gap:6px;justify-items:center;margin:8px auto 14px;padding:14px 18px;border-radius:22px;background:light-dark(#fff1d6,#3a2a08);max-width:420px}.streakpop b{font:800 44px 'Baloo 2',sans-serif;color:#e06a00}.streakpop small{color:var(--mute)}
 </style>
 </head>
 <body>
@@ -192,6 +196,16 @@ function ring(p){const r=24,c=2*Math.PI*r;return `<svg class="ring" viewBox="0 0
 const mastery=l=>l.words.length?Math.round(l.words.reduce((a,w)=>a+Math.min(5,w.s||0),0)/(5*l.words.length)*100):0;
 const todayXp=k=>k.today&&k.today.d===today()?k.today.xp:0;
 const streak=k=>(k.last===today()||k.last===yday())?(k.streak||0):0;
+const dayOff=(n,d=new Date())=>{const x=new Date(d);x.setDate(x.getDate()+n);return fmt(x)};
+// Duolingo-like streak freeze: missed days are covered automatically while freezes last.
+function applyFreeze(k){
+ if(!k.last||k.last===today()||k.last===yday()||!(k.streak>0))return false;
+ const miss=[];for(let i=1;i<=3;i++){const d=dayOff(-i);if(d<=k.last)break;miss.push(d)}
+ if(!miss.length||dayOff(-miss.length-1)>k.last||miss.length>(k.freezes||0))return false;
+ k.freezes-=miss.length;k.frozen=[...(k.frozen||[]),...miss].slice(-30);k.last=yday();return true}
+function weekStrip(k){const now=new Date(),n=(now.getDay()+6)%7,days=k.days||[],fr=k.frozen||[];
+ return `<div class="week" aria-label="Tento týždeň">${['Po','Ut','St','Št','Pi','So','Ne'].map((nm,i)=>{const d=dayOff(i-n,now),f=fr.includes(d),on=!f&&(days.includes(d)||d===k.last),t=d===today();
+ return `<div class="wd${on?' on':f?' fz':''}${t?' today':''}"><small>${nm}</small><span>${on?'🔥':f?'🧊':d<today()?'·':''}</span></div>`}).join('')}</div>`}
 function header(){
  return `<header class="top"><div class="logo">${icon('knizka')}Slovíčkovo</div>${kid?`<div class="chips">
  <span class="chip" title="Séria dní">${icon('i-flame')}${streak(kid)}</span><span class="chip" title="Body">${icon('i-star')}${kid.xp||0}</span>
@@ -254,6 +268,8 @@ const V={
   const ls=kid.lessons,tx=todayXp(kid),any=ls.some(l=>l.words.length);
   return header()+`<section class="hero">${icon('knizka','mascot')}<div><h1>Ahoj, ${esc(kid.name)}!</h1>
   <p class="mute">Dnešný cieľ: ${Math.min(tx,GOAL)} z ${GOAL} bodov</p><div class="goal"><i style="width:${Math.min(100,tx/GOAL*100)}%"></i></div></div></section>
+  <div class="card streakcard"><div class="srow"><b>🔥 ${streak(kid)} ${streak(kid)===1?'deň':streak(kid)>=2&&streak(kid)<=4?'dni':'dní'} v rade</b><span class="mute">🧊 ${kid.freezes||0}/2 zmrazenia</span></div>${weekStrip(kid)}
+  ${kid.last!==today()?`<p class="mute">${streak(kid)?'Dnes ešte nemáš lekciu. Sprav aspoň jednu, nech neprídeš o sériu!':'Sprav dnes lekciu a začni novú sériu.'}</p>`:'<p class="mute">Dnes máš splnené. Uvidíme sa zajtra!</p>'}</div>
   <div class="acts"><button class="btn sun" data-act="new">${icon('i-cam')}Nová lekcia</button><button class="btn ghost" data-act="board">🏆 Rebríček</button>${any?`<button class="btn ghost" data-act="review">Opakovať ťažké slovíčka</button>`:''}</div>
   <h2>Moje lekcie</h2>
   ${ls.length?ls.map(l=>{const m=mastery(l);return `<div class="card lesson">${ring(m)}<div><h3>${esc(l.title)}</h3><small class="mute">${esc(LANG[l.lang]?LANG[l.lang].name:'')} · ${l.words.length} slovíčok${l.plays?' · '+l.plays+'× precvičené':''}</small></div>
@@ -295,6 +311,7 @@ const V={
  done(){
   const acc=S.answered?Math.round(S.first/S.answered*100):100;const miss=[...S.mistakes];
   return header()+`<section class="pop" style="text-align:center"><svg class="stamp" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" fill="var(--sun)"/><circle cx="100" cy="100" r="74" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="10 8"/><use href="#knizka" x="40" y="36" width="120" height="120"/></svg>
+  ${S.streakUp?`<div class="streakpop"><b>🔥 ${kid.streak}</b><span>${kid.streak===1?'Začala sa tvoja séria! Príď aj zajtra.':kid.streak%7===0?kid.streak+' dní v rade! Neuveriteľné!':kid.streak+' dní v rade! Len tak ďalej.'}</span>${S.newFreeze?`<small>🧊 Za týždeň v rade si získal zmrazenie série. Ak raz vynecháš deň, séria sa nestratí.</small>`:''}</div>`:''}
   <h1>Lekcia hotová!</h1><p class="mute">${acc>=90?'Takmer bez chyby. Úžasné!':acc>=60?'Pekná práca, ide ti to.':'Dobrý tréning! Opakovanie robí majstra.'}</p></section>
   <div class="stats"><div class="stat"><b>+${S.xp}</b><small>bodov</small></div><div class="stat"><b>${acc}%</b><small>na prvý raz</small></div><div class="stat"><b>${streak(kid)}</b><small>dní v rade</small></div></div>
   ${miss.length?`<div class="card"><h2>Na tieto si daj pozor</h2><ul class="wl">${miss.map(w=>`<li><b>${esc(w.w)}</b> – ${esc(w.t)}</li>`).join('')}</ul></div>`:''}
@@ -420,7 +437,10 @@ function finish(){
  kid.xp=(kid.xp||0)+S.xp;
  if(!kid.today||kid.today.d!==today())kid.today={d:today(),xp:0};kid.today.xp+=S.xp;
  if(!kid.week||kid.week.w!==weekKey())kid.week={w:weekKey(),xp:0};kid.week.xp+=S.xp;
- if(kid.last!==today()){kid.streak=kid.last===yday()?(kid.streak||0)+1:1;kid.last=today()}
+ S.streakUp=false;S.newFreeze=false;
+ if(kid.last!==today()){kid.streak=kid.last===yday()?(kid.streak||0)+1:1;kid.last=today();S.streakUp=true;
+  kid.days=[...(kid.days||[]),today()].slice(-60);
+  if(kid.streak%7===0&&(kid.freezes||0)<2){kid.freezes=(kid.freezes||0)+1;S.newFreeze=true}}
  const l=kid.lessons.find(x=>x.id===S.lid);if(l)l.plays=(l.plays||0)+1;
  saveKid(kid);go('done');
 }
@@ -594,6 +614,7 @@ async function start(session){
  if(!kids.length){const k={id:'kid_'+rid(),name:String(DISPLAY||'Ja').slice(0,20),color:COLORS[Math.floor(Math.random()*COLORS.length)],xp:0,streak:0,last:'',created:Date.now(),today:{d:'',xp:0},lessons:[]};kids.push(k);saveKid(k)}
  let last=null;try{last=localStorage.getItem(LS+'.last')}catch{}
  kid=kids.find(k=>k.id===last)||(kids.length===1?kids[0]:null);
+ kids.forEach(k=>{if(applyFreeze(k))saveKid(k)});
  kids.forEach(syncBoard);
  go(kid?'home':'who');
 }
