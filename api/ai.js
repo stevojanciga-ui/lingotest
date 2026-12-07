@@ -6,6 +6,9 @@ const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT || 60);
 const MEDIA = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
+const SB_URL = process.env.SUPABASE_URL || "https://fpubxathnklmglnsmagv.supabase.co";
+const SB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "sb_publishable_9A1aoFDdF4Ga6-iYVYtaXA_6f6ItI6N";
+
 export const config = { maxDuration: 60 };
 
 export default async function handler(req, res) {
@@ -14,7 +17,7 @@ export default async function handler(req, res) {
   if (!token) return res.status(401).json({ error: "auth" });
 
   // Act as the signed-in user, so the usage counter is theirs.
-  const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY, {
+  const sb = createClient(SB_URL, SB_KEY, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false },
   });
