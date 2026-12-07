@@ -111,6 +111,7 @@ textarea{resize:vertical}
 .foot{margin-top:26px;font-size:14px;color:var(--mute)}
 @media(max-width:600px){.hero{grid-template-columns:1fr;justify-items:start}.stats b{font-size:24px}.opt{font-size:18px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.board{list-style:none;padding:0;margin:16px 0}.brow{display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:8px}.brow.me{border-color:var(--blue);background:var(--tint)}.rank{width:32px;text-align:center;font-size:20px}.bname{flex:1;font-weight:800}.bxp{color:var(--blue)}
 </style>
 </head>
 <body>
@@ -147,6 +148,11 @@ const fmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+Stri
 const today=()=>fmt(new Date());
 const yday=()=>{const d=new Date();d.setDate(d.getDate()-1);return fmt(d)};
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const USER_DOMAIN='hraci.lingotrainer.net';
+const uname=s=>String(s||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9._-]/g,'');
+const toEmail=s=>String(s).includes('@')?String(s).trim():uname(s)+'@'+USER_DOMAIN;
+const weekKey=(d=new Date())=>{const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return t.getUTCFullYear()+'-W'+String(Math.ceil(((t-y)/864e5+1)/7)).padStart(2,'0')};
+const weekXp=k=>k.week&&k.week.w===weekKey()?k.week.xp:0;
 const LANG={en:{name:'Angličtina',po:'po anglicky'},de:{name:'Nemčina',po:'po nemecky'}};
 const COLORS=['#2f5bff','#ff5a5f','#f29900','#0f9d74','#8b4dff','#e5489b'];
 const col=c=>COLORS.includes(c)?c:COLORS[0];
@@ -154,6 +160,7 @@ const PRAISE=['Výborne!','Super!','Paráda!','Presne tak!','Si šikovný!','Bra
 const GOAL=50;
 const icon=(id,cls='')=>`<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
 
+let BOARD=null,boardTab='week',DISPLAY='';
 let DB=null,UID=null,SAMPLE=null,TTS=null,canImg=false,SB=null,EMAIL='',authMode='login';
 let kids=[],kid=null,view='',arg=null,manage=false,pics=[],S=null;
 const app=$('#app');
@@ -164,13 +171,14 @@ const lsKey=()=>LS+(UID?'.'+UID:'');
 const lsRead=()=>{try{return JSON.parse(localStorage.getItem(lsKey())||'[]')}catch{return[]}};
 const lsWrite=()=>{try{localStorage.setItem(lsKey(),JSON.stringify(kids))}catch{}};
 const chains={};
+function syncBoard(k){if(!SB||!UID)return;SB.from('leaderboard').upsert({user_id:UID,kid_id:k.id,name:String(k.name||'?').slice(0,20),color:col(k.color),week:weekKey(),week_xp:weekXp(k),total_xp:k.xp||0,updated_at:new Date().toISOString()}).then(()=>{},()=>{})}
 function saveKid(k){
- lsWrite();if(!DB)return Promise.resolve();
+ lsWrite();if(!DB)return Promise.resolve();syncBoard(k);
  chains[k.id]=(chains[k.id]||Promise.resolve()).then(async()=>{const b=JSON.parse(JSON.stringify(k));delete b.id;const{error}=await SB.from('kids').upsert({user_id:UID,id:k.id,data:b,updated_at:new Date().toISOString()});if(error)throw error})
   .catch(()=>toast('Nepodarilo sa uložiť do účtu, uložené aspoň v tomto zariadení.'));
  return chains[k.id];
 }
-function removeKid(k){kids=kids.filter(x=>x!==k);lsWrite();if(DB)SB.from('kids').delete().eq('user_id',UID).eq('id',k.id).then(()=>{},()=>{})}
+function removeKid(k){kids=kids.filter(x=>x!==k);lsWrite();if(DB){SB.from('kids').delete().eq('user_id',UID).eq('id',k.id).then(()=>{},()=>{});SB.from('leaderboard').delete().eq('user_id',UID).eq('kid_id',k.id).then(()=>{},()=>{})}}
 function remember(){try{localStorage.setItem(LS+'.last',kid?kid.id:'')}catch{}}
 
 /* ---------- ui helpers ---------- */
@@ -224,21 +232,28 @@ const V={
  ${manage?`<div class="tools"><button class="btn ghost small" data-act="renameKid" data-id="${esc(k.id)}">Premenovať</button><button class="btn ghost small" data-act="delKid" data-id="${esc(k.id)}">Zmazať</button></div>`:''}</div>`).join('')}
  <button class="kid add" data-act="addKid">+ Pridať dieťa</button></div>
  ${kids.length?`<button class="link" data-act="manage">${manage?'Hotovo':'Upraviť profily'}</button>`:''}
- <p class="foot">Prihlásený ako <b>${esc(EMAIL)}</b>. Lekcie a pokrok sa ukladajú do účtu, takže fungujú na každom zariadení. <button class="link" data-act="logout">Odhlásiť sa</button></p>`},
+ <p class="foot">Prihlásený ako <b>${esc(DISPLAY||EMAIL)}</b>. Lekcie a pokrok sa ukladajú do účtu, takže fungujú na každom zariadení. <button class="link" data-act="logout">Odhlásiť sa</button></p>`},
  auth(){const m=authMode;return `<header class="top"><div class="logo">${icon('knizka')}Slovíčkovo</div></header>
- <section class="hero">${icon('knizka','mascot')}<div><h1>${m==='signup'?'Nový účet':m==='reset'?'Zabudnuté heslo':m==='newpass'?'Nové heslo':'Vitaj v Slovíčkove!'}</h1>
- <p class="mute">${m==='signup'?'Účet si zakladá rodič. Deti si potom pridáš ako profily.':m==='reset'?'Pošleme ti e-mail s odkazom na nové heslo.':m==='newpass'?'Zadaj nové heslo k účtu.':'Odfoť slovíčka z učebnice a precvičuj ich hravo. Prihlás sa alebo si založ účet.'}</p></div></section>
+ <section class="hero">${icon('knizka','mascot')}<div><h1>${m==='signup'?'Nový účet':m==='newpass'?'Nové heslo':'Vitaj v Slovíčkove!'}</h1>
+ <p class="mute">${m==='signup'?'Vymysli si prihlasovacie meno a heslo. Meno uvidia ostatní v rebríčku.':m==='newpass'?'Zadaj nové heslo k účtu.':'Odfoť slovíčka z učebnice, precvičuj ich hravo a súťaž s kamarátmi v rebríčku.'}</p></div></section>
  <form class="card" id="authForm">
- ${m!=='newpass'?`<label class="f">E-mail<input id="aEmail" type="email" autocomplete="email" required></label>`:''}
- ${m!=='reset'?`<label class="f">Heslo<input id="aPass" type="password" minlength="6" autocomplete="${m==='login'?'current-password':'new-password'}" required></label>`:''}
+ ${m!=='newpass'?`<label class="f">Prihlasovacie meno<input id="aUser" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" required></label>`:''}
+ <label class="f">Heslo<input id="aPass" type="password" minlength="6" autocomplete="${m==='login'?'current-password':'new-password'}" required></label>
+ ${m==='signup'?`<small class="mute">Meno: 3 až 20 znakov, písmená bez diakritiky, čísla, bodka alebo pomlčka. Heslo aspoň 6 znakov, zapíš si ho.</small>`:''}
  <p class="mute" id="authMsg" role="status"></p>
- <div class="acts"><button class="btn">${m==='signup'?'Založiť účet':m==='reset'?'Poslať e-mail':m==='newpass'?'Uložiť heslo':'Prihlásiť sa'}</button></div></form>
- ${m==='login'?`<p><button class="link" data-act="authMode" data-m="signup">Nemáš účet? Založ si ho</button> <button class="link" data-act="authMode" data-m="reset">Zabudnuté heslo</button></p>`:m!=='newpass'?`<p><button class="link" data-act="authMode" data-m="login">Späť na prihlásenie</button></p>`:''}`},
+ <div class="acts"><button class="btn">${m==='signup'?'Založiť účet':m==='newpass'?'Uložiť heslo':'Prihlásiť sa'}</button></div></form>
+ ${m==='login'?`<p><button class="link" data-act="authMode" data-m="signup">Nemáš účet? Založ si ho</button></p>`:m!=='newpass'?`<p><button class="link" data-act="authMode" data-m="login">Mám účet, prihlásiť sa</button></p>`:''}`},
+ board(){const rows=BOARD,t=boardTab;return header()+`<h1>🏆 Rebríček</h1>
+ <div class="acts"><button class="btn ${t==='week'?'':'ghost'}" data-act="boardTab" data-t="week">Tento týždeň</button><button class="btn ${t==='all'?'':'ghost'}" data-act="boardTab" data-t="all">Celkovo</button></div>
+ ${rows===null?'<p class="mute"><span class="spin"></span> Načítavam…</p>':rows===false?'<p class="mute">Rebríček sa nepodarilo načítať.</p>':!rows.length?'<div class="card empty"><p class="mute">Zatiaľ nikto nemá body. Dokonči lekciu a budeš prvý!</p></div>':
+ `<ol class="board">${rows.map((r,i)=>{const me=r.user_id===UID&&kid&&r.kid_id===kid.id;return `<li class="card brow${me?' me':''}"><b class="rank">${i<3?['🥇','🥈','🥉'][i]:i+1}</b><span class="av" style="background:${col(r.color)}">${esc((r.name||'?')[0].toUpperCase())}</span><span class="bname">${esc(r.name)}${me?' (ty)':''}</span><b class="bxp">${t==='week'?r.week_xp:r.total_xp} b</b></li>`}).join('')}</ol>`}
+ <p class="foot">${t==='week'?'Týždeň začína v pondelok, body sa vtedy vynulujú.':'Všetky body od začiatku.'}</p>
+ <div class="acts"><button class="btn ghost" data-act="home">Späť</button></div>`},
  home(){
   const ls=kid.lessons,tx=todayXp(kid),any=ls.some(l=>l.words.length);
   return header()+`<section class="hero">${icon('knizka','mascot')}<div><h1>Ahoj, ${esc(kid.name)}!</h1>
   <p class="mute">Dnešný cieľ: ${Math.min(tx,GOAL)} z ${GOAL} bodov</p><div class="goal"><i style="width:${Math.min(100,tx/GOAL*100)}%"></i></div></div></section>
-  <div class="acts"><button class="btn sun" data-act="new">${icon('i-cam')}Nová lekcia</button>${any?`<button class="btn ghost" data-act="review">Opakovať ťažké slovíčka</button>`:''}</div>
+  <div class="acts"><button class="btn sun" data-act="new">${icon('i-cam')}Nová lekcia</button><button class="btn ghost" data-act="board">🏆 Rebríček</button>${any?`<button class="btn ghost" data-act="review">Opakovať ťažké slovíčka</button>`:''}</div>
   <h2>Moje lekcie</h2>
   ${ls.length?ls.map(l=>{const m=mastery(l);return `<div class="card lesson">${ring(m)}<div><h3>${esc(l.title)}</h3><small class="mute">${esc(LANG[l.lang]?LANG[l.lang].name:'')} · ${l.words.length} slovíčok${l.plays?' · '+l.plays+'× precvičené':''}</small></div>
   <button class="btn" data-act="play" data-id="${esc(l.id)}">${m>=100?'Zopakovať':l.plays?'Pokračovať':'Začať'}</button>
@@ -397,6 +412,7 @@ function finish(){
  const bonus=S.mistakes.size?5:15;S.xp+=bonus;
  kid.xp=(kid.xp||0)+S.xp;
  if(!kid.today||kid.today.d!==today())kid.today={d:today(),xp:0};kid.today.xp+=S.xp;
+ if(!kid.week||kid.week.w!==weekKey())kid.week={w:weekKey(),xp:0};kid.week.xp+=S.xp;
  if(kid.last!==today()){kid.streak=kid.last===yday()?(kid.streak||0)+1:1;kid.last=today()}
  const l=kid.lessons.find(x=>x.id===S.lid);if(l)l.plays=(l.plays||0)+1;
  saveKid(kid);go('done');
@@ -446,6 +462,9 @@ function kidForm(k){return `<form id="kidForm"><h2>${k?'Premenovať':'Nové die�
  <div class="acts"><button type="button" class="btn ghost" data-act="close">Zrušiť</button><button class="btn">${k?'Uložiť':'Pridať'}</button></div><input type="hidden" id="kId" value="${k?esc(k.id):''}"></form>`}
 const ACT={
  authMode(d){authMode=d.m;render()},
+ board(){BOARD=null;go('board');loadBoard()},
+ boardTab(d){boardTab=d.t;BOARD=null;render();loadBoard()},
+
  async logout(){if(await ask('Odhlásiť sa z účtu?','Odhlásiť')){await SB.auth.signOut();location.reload()}},
  askYes(){closeModal();askRes&&askRes(true)},askNo(){closeModal();askRes&&askRes(false)},close:closeModal,
  who(){kid=null;remember();manage=false;go('who')},
@@ -496,19 +515,18 @@ $('#modal').addEventListener('submit',e=>{e.preventDefault();const name=$('#kNam
  if(id){const k=findKid(id);if(k){k.name=name;k.color=col(color);saveKid(k)}}else{const k={id:'kid_'+rid(),name,color:col(color),xp:0,streak:0,last:'',created:Date.now(),today:{d:'',xp:0},lessons:[]};kids.push(k);saveKid(k);kid=k;remember();closeModal();go('home');return}
  closeModal();render()});
 app.addEventListener('submit',async e=>{if(e.target.id!=='authForm')return;e.preventDefault();
- const msg=$('#authMsg'),btn=e.target.querySelector('button'),em=$('#aEmail')&&$('#aEmail').value.trim(),pw=$('#aPass')&&$('#aPass').value;
+ const msg=$('#authMsg'),btn=e.target.querySelector('button'),raw=$('#aUser')&&$('#aUser').value.trim(),pw=$('#aPass').value;
+ if(authMode==='signup'&&!/^[a-z0-9._-]{3,20}$/.test(uname(raw))){msg.textContent='Meno musí mať 3 až 20 znakov (písmená, čísla, bodka, pomlčka).';return}
  btn.disabled=true;msg.textContent='Chvíľku…';let r;
  try{
-  if(authMode==='login')r=await SB.auth.signInWithPassword({email:em,password:pw});
-  else if(authMode==='signup')r=await SB.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.origin}});
-  else if(authMode==='reset')r=await SB.auth.resetPasswordForEmail(em,{redirectTo:location.origin});
+  if(authMode==='login')r=await SB.auth.signInWithPassword({email:toEmail(raw),password:pw});
+  else if(authMode==='signup')r=await SB.auth.signUp({email:toEmail(raw),password:pw,options:{data:{name:raw.slice(0,20)}}});
   else r=await SB.auth.updateUser({password:pw});
   if(r.error)throw r.error;
-  if(authMode==='reset'){msg.textContent='Hotovo, pozri si e-mail.';btn.disabled=false;return}
-  if(authMode==='signup'&&!r.data.session){msg.textContent='Skoro hotovo! Potvrď účet cez odkaz v e-maile a potom sa prihlás.';btn.disabled=false;return}
+  if(authMode==='signup'&&!r.data.session){msg.textContent='Účet je založený, teraz sa prihlás.';authMode='login';btn.disabled=false;return}
   authMode='login';await start(r.data.session||(await SB.auth.getSession()).data.session);
  }catch(err){const t=String(err&&err.message||'');
-  msg.textContent=/Invalid login/i.test(t)?'Nesprávny e-mail alebo heslo.':/already registered/i.test(t)?'Tento e-mail už má účet. Prihlás sa.':/Email not confirmed/i.test(t)?'Najprv potvrď účet cez odkaz v e-maile.':/least 6/i.test(t)?'Heslo musí mať aspoň 6 znakov.':/rate limit/i.test(t)?'Priveľa pokusov, skús to o chvíľu.':'Nepodarilo sa to: '+t;
+  msg.textContent=/Invalid login/i.test(t)?'Nesprávne meno alebo heslo.':/already registered|already exists/i.test(t)?'Toto meno už niekto má. Vyber si iné.':/least 6/i.test(t)?'Heslo musí mať aspoň 6 znakov.':/rate limit/i.test(t)?'Priveľa pokusov, skús to o chvíľu.':'Nepodarilo sa to: '+t;
   btn.disabled=false}
 });
 app.addEventListener('change',e=>{if(e.target.id==='pics'){pics=[...pics,...e.target.files].filter(f=>/^image\//.test(f.type)||!f.type).slice(0,4);const t=$('#thumbs');t.innerHTML='';for(const f of pics){const i=document.createElement('img');i.alt='Fotka';i.src=URL.createObjectURL(f);t.appendChild(i)}$('#scanBtn').disabled=!pics.length}});
@@ -532,16 +550,23 @@ const AI={
   return j.text;
  }
 };
+async function loadBoard(){
+ try{let q=SB.from('leaderboard').select('user_id,kid_id,name,color,week_xp,total_xp').limit(50);
+  q=boardTab==='week'?q.eq('week',weekKey()).gt('week_xp',0).order('week_xp',{ascending:false}):q.gt('total_xp',0).order('total_xp',{ascending:false});
+  const{data,error}=await q;if(error)throw error;BOARD=data}catch{BOARD=false}
+ if(view==='board')render()}
 async function start(session){
- UID=session.user.id;EMAIL=session.user.email||'';DB=true;SAMPLE=AI;canImg=true;
+ UID=session.user.id;EMAIL=session.user.email||'';const md=session.user.user_metadata||{};DISPLAY=md.name||(EMAIL.endsWith('@'+USER_DOMAIN)?EMAIL.split('@')[0]:EMAIL);DB=true;SAMPLE=AI;canImg=true;
  try{const{data,error}=await SB.from('kids').select('id,data').order('created_at');if(error)throw error;
   kids=data.map(r=>({...r.data,id:r.id}));
   if(!kids.length){const local=lsRead();if(local.length){kids=local;kids.forEach(saveKid)}}
  }catch{kids=lsRead();toast('Účet sa nepodarilo načítať, používam dáta z tohto zariadenia.')}
  kids.forEach(k=>{k.lessons=Array.isArray(k.lessons)?k.lessons:[];k.lessons.forEach(l=>{l.words=Array.isArray(l.words)?l.words:[]})});
  kids.sort((a,b)=>(a.created||0)-(b.created||0));
+ if(!kids.length){const k={id:'kid_'+rid(),name:String(DISPLAY||'Ja').slice(0,20),color:COLORS[Math.floor(Math.random()*COLORS.length)],xp:0,streak:0,last:'',created:Date.now(),today:{d:'',xp:0},lessons:[]};kids.push(k);saveKid(k)}
  let last=null;try{last=localStorage.getItem(LS+'.last')}catch{}
- kid=kids.find(k=>k.id===last)||null;
+ kid=kids.find(k=>k.id===last)||(kids.length===1?kids[0]:null);
+ kids.forEach(syncBoard);
  go(kid?'home':'who');
 }
 async function init(){

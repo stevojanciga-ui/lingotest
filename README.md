@@ -1,6 +1,6 @@
 # Slovíčkovo (web)
 
-Hravý tréner slovíčok pre deti. Rodič si založí účet, pridá profily detí, odfotí slovíčka z učebnice a Claude z nich spraví lekciu.
+Hravý tréner slovíčok pre deti. Každý si založí vlastný účet (meno a heslo), súťaží v týždennom rebríčku, odfotí slovíčka z učebnice a Claude z nich spraví lekciu.
 
 ## Ako je to poskladané
 - `index.html` – celá aplikácia (statická stránka).
