@@ -112,6 +112,7 @@ textarea{resize:vertical}
 @media(max-width:600px){.hero{grid-template-columns:1fr;justify-items:start}.stats b{font-size:24px}.opt{font-size:18px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .board{list-style:none;padding:0;margin:16px 0}.brow{display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:8px}.brow.me{border-color:var(--blue);background:var(--tint)}.rank{width:32px;text-align:center;font-size:20px}.bname{flex:1;font-weight:800}.bxp{color:var(--blue)}
+.lvls{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}.lvls input{position:absolute;opacity:0}.lvls span{display:grid;gap:2px;text-align:center;padding:8px 4px;border:2px solid var(--line);border-radius:14px;cursor:pointer}.lvls b{color:#c98a00;font-size:14px;letter-spacing:-1px}.lvls small{font-size:11px;color:var(--mute)}.lvls input:checked+span{border-color:var(--blue);background:var(--tint)}.lvls input:focus-visible+span{outline:3px solid var(--blue)}@media(max-width:480px){.lvls small{font-size:10px}}
 </style>
 </head>
 <body>
@@ -266,6 +267,12 @@ const V={
   <div class="row"><label class="f">Jazyk<select id="lang"><option value="auto">Rozpoznať sám</option><option value="en">Angličtina</option><option value="de">Nemčina</option></select></label>
   <div><button class="btn" id="scanBtn" data-act="scan" ${pics.length?'':'disabled'} style="width:100%;margin-bottom:12px">Načítať slovíčka</button></div></div><p id="scanMsg" class="mute" aria-live="polite"></p></div>`
   :`<div class="card"><p>Čítanie fotiek tu teraz nie je dostupné. Slovíčka môžeš napísať nižšie.</p></div>`}
+  ${SAMPLE?`<div class="card"><h2>Alebo nech ich vyberie Knižka</h2><p class="mute">Vytvorí zoznam najpoužívanejších slovíčok pre zvolenú úroveň, bez tých, ktoré už máš.</p>
+  <div class="f">Obtiažnosť</div><div class="lvls">${LEVELS.map((L,i)=>`<label><input type="radio" name="lvl" value="${i+1}"${i===genLvl-1?' checked':''}><span><b>${'★'.repeat(i+1)}</b><small>${L.sk} · ${L.cefr}</small></span></label>`).join('')}</div>
+  <div class="row"><label class="f">Jazyk<select id="gLang"><option value="en">Angličtina</option><option value="de">Nemčina</option></select></label>
+  <label class="f">Počet slovíčok<select id="gCount"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label></div>
+  <label class="f">Téma (nepovinné)<input id="gTopic" maxlength="40" placeholder="napr. jedlo, škola, šport"></label>
+  <p id="genMsg" class="mute" aria-live="polite"></p><button class="btn sun" id="genBtn" data-act="gen">Vytvoriť zoznam</button></div>`:''}
   <div class="card"><h2>Alebo ich napíš</h2><p class="mute">Jedno slovíčko na riadok, napríklad <b>apple - jablko</b>. Ak napíšeš len cudzie slovo, preklad doplníme.</p>
   <label class="f">Jazyk<select id="lang2"><option value="en">Angličtina</option><option value="de">Nemčina</option></select></label>
   <textarea id="typed" rows="7" placeholder="apple - jablko&#10;school - škola"></textarea><p id="typedMsg" class="mute" aria-live="polite"></p>
@@ -425,6 +432,26 @@ async function shrink(f){try{const b=await createImageBitmap(f);const s=Math.min
 async function askJson(prompt,opts){let r=await SAMPLE.json(prompt,{modelTier:'default',...opts});if(typeof r==='string'){const m=r.match(/\{[\s\S]*\}/);r=m?JSON.parse(m[0]):null}return r}
 const cleanWords=ws=>(Array.isArray(ws)?ws:[]).filter(x=>x&&x.w).map(x=>({w:String(x.w).trim().slice(0,80),t:String(x.t||'').trim().slice(0,80)})).slice(0,80);
 function failMsg(e){return e&&e.code==='rate_limited'?'Knižka je teraz zaneprázdnená, skús to o minútu.':e&&e.code==='daily_limit'?'Dnešný limit čítania fotiek je vyčerpaný. Skús to zajtra alebo napíš slovíčka ručne.':'Nepodarilo sa to. Skús to znova alebo napíš slovíčka ručne.'}
+const LEVELS=[{sk:'Začiatočník',cefr:'A1'},{sk:'Mierne pokročilý',cefr:'A2'},{sk:'Stredne pokročilý',cefr:'B1'},{sk:'Pokročilý',cefr:'B2'},{sk:'Expert',cefr:'C1'}];
+let genLvl=1;
+async function gen(){
+ const btn=$('#genBtn'),msg=$('#genMsg'),lvl=+((document.querySelector('input[name=lvl]:checked')||{}).value||1),lang=$('#gLang').value,n=+$('#gCount').value,topic=$('#gTopic').value.trim().slice(0,40);genLvl=lvl;
+ btn.disabled=true;msg.innerHTML='<span class="spin"></span>Knižka vyberá slovíčka…';
+ const known=[...new Set(kids.flatMap(k=>k.lessons).filter(l=>l.lang===lang).flatMap(l=>l.words.map(w=>w.w)))].slice(0,300);
+ const L=LEVELS[lvl-1],lg=lang==='de'?'German':'English';
+ try{
+  const r=await askJson(`Create a vocabulary list for a Slovak schoolchild learning ${lg}.
+Level: ${L.cefr} on the CEFR scale (level ${lvl} of 5). Pick ${n} words that belong to this level, preferring the most frequent, most useful words of everyday ${lg} at that level, in the spirit of graded learner word lists (such as the Oxford 3000/5000 or Cambridge English Vocabulary Profile for English, or Goethe-Institut word lists for German). Do not copy any list; just choose suitable words.${topic?` Topic: "${topic}" (Slovak), keep all words on this topic.`:' Mix common topics.'}
+Mostly nouns, verbs and adjectives; a few useful short phrases are fine at higher levels. For German nouns include the article (der/die/das). For English verbs use "to ...".
+Do not use any of these words the child already has: ${JSON.stringify(known)}
+For each give "w": the ${lg} word and "t": a short common Slovak translation.
+Also give "title": a short Slovak lesson title, max 40 characters, e.g. "${L.cefr} – ${topic||'Základné slová'}".
+Reply with JSON only: {"title":"...","words":[{"w":"...","t":"..."}]}`);
+  const words=cleanWords(r&&r.words).slice(0,n);
+  if(!words.length)throw new Error('empty');
+  go('edit',{title:String(r.title||L.cefr+' – Slovíčka').slice(0,60),lang,words});
+ }catch(e){msg.textContent=failMsg(e);btn.disabled=false}
+}
 async function scan(){
  const btn=$('#scanBtn'),msg=$('#scanMsg'),lang=$('#lang').value;btn.disabled=true;
  msg.innerHTML='<span class="spin"></span>Knižka číta slovíčka z fotky… môže to trvať pol minúty.';
@@ -475,6 +502,7 @@ const ACT={
  async delKid(d){const k=findKid(d.id);if(k&&await ask(`Zmazať ${k.name} aj s lekciami?`,'Zmazať')){removeKid(k);render()}},
  home(){go(kid?'home':'who')},
  new(){pics=[];go('new')},
+ gen(){gen()},
  scan,typed,
  edit(d){const l=findLesson(d.id);if(l)go('edit',{id:l.id,title:l.title,lang:l.lang,words:l.words.map(w=>({w:w.w,t:w.t}))})},
  addRow(){$('#eRows').insertAdjacentHTML('beforeend',rowHtml({w:'',t:''}));const r=$('#eRows').lastElementChild;r.querySelector('.w').focus()},
