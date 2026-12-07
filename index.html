@@ -83,7 +83,7 @@ textarea{resize:vertical}
 .opt.done{opacity:.35;pointer-events:none}
 @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .pairs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pairs .col{display:grid;gap:10px;align-content:start}.pairs .opt{justify-content:center;text-align:center;font-size:18px}
-.ans{font-size:22px;font-weight:700;min-height:60px}
+.ans,textarea.ans{font-size:22px;font-weight:700;min-height:60px}
 .keys{display:flex;gap:8px;margin-top:10px}.keys button{width:48px;height:48px;border-radius:12px;border:2px solid var(--line);background:var(--paper);color:var(--ink);font:800 20px Nunito,sans-serif;cursor:pointer}
 .sent{font:700 clamp(22px,5vw,30px) Nunito,sans-serif;line-height:1.6;margin:0 0 8px;background:var(--paper);border:2px solid var(--line);border-radius:18px;padding:12px 18px;overflow-wrap:anywhere}
 .gap{display:inline-block;min-width:96px;border-bottom:4px solid var(--blue);text-align:center;color:var(--blue);margin:0 4px;line-height:1.2}
@@ -336,6 +336,7 @@ function exHtml(ex){
    return `<p class="ask">${ex.type==='fill'?'Doplň chýbajúce slovo':'Vyber slovo, ktoré chýba'}</p><div class="sent">${esc(a)}<span class="gap">${S.checked?esc(w.f):(ex.type==='fillPick'&&S.sel!=null?esc(ex.opts[S.sel]):'&nbsp;')}</span>${esc(b)}</div><p class="mute hint">${esc(w.exT)}</p>`+
    (ex.type==='fill'?`<input class="ans" id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Chýbajúce slovo">${lg==='de'?`<div class="keys">${['ä','ö','ü','ß'].map(k=>`<button data-act="key" data-k="${k}">${k}</button>`).join('')}</div>`:''}`:opts())}
   case 'build':return `<p class="ask">Prelož vetu ${po}</p><div class="word"><b class="sk">${esc(w.exT)}</b></div><div class="tiles ansline" aria-label="Tvoja veta">${ex.picked.map((ti,i)=>`<button class="tile" data-act="untile" data-i="${i}">${esc(ex.tiles[ti])}</button>`).join('')}</div><div class="tiles bank">${ex.tiles.map((t,i)=>{const u=ex.picked.includes(i);return `<button class="tile${u?' used':''}" data-act="tile" data-i="${i}"${u?' disabled':''}>${esc(t)}</button>`}).join('')}</div>`;
+  case 'typeSent':return `<p class="ask">Napíš celú vetu ${po}</p><div class="word"><b class="sk">${esc(w.exT)}</b></div><p class="mute hint">Pomôcka: ${esc(w.w)} = ${esc(w.t)}</p><textarea class="ans" id="ans" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tvoja veta"></textarea>${lg==='de'?`<div class="keys">${['ä','ö','ü','ß'].map(k=>`<button data-act="key" data-k="${k}">${k}</button>`).join('')}</div>`:''}`;
   case 'speak':{const txt=ex.sent?w.ex:w.w;return `<p class="ask">Prečítaj nahlas ${po}</p><div class="word">${canSpeak()?spk():''}<b>${esc(txt)}</b></div><p class="mute hint">${esc(ex.sent?w.exT:w.t)}</p>
    <div style="text-align:center"><button class="mic${ex.rec?' on':''}" data-act="mic" aria-label="Nahrať">🎤</button><p class="mute" id="heard">${ex.rec?'Počúvam…':ex.heard?'Počul som: <b>'+esc(ex.heard)+'</b>':'Ťukni na mikrofón a povedz to nahlas.'}</p></div>
    <button class="link" data-act="noSpeak">Teraz nemôžem hovoriť</button>`}
@@ -377,10 +378,10 @@ function listenMic(){const ex=S.q[S.i];if(!SR||S.checked||ex.rec)return;
  try{r.start()}catch{ex.rec=false;redrawEx()}}
 function firstType(it){const s=it.w.s||0,h=!!it.w.ex;
  if(s<=0)return 'pick';
- if(s===1)return pickOne(['typeFx','typeFx',h?'fillPick':'pickRev']);
- if(s===2)return pickOne(['typeFx','typeSk',canSpeak()?'listen':'typeFx']);
+ if(s===1)return 'typeFx';
+ if(s===2)return pickOne(['typeFx','typeFx','typeSk']);
  if(s===3)return pickOne(['typeFx',h?'fill':'typeSk']);
- return pickOne(['typeFx',h?'fill':'typeFx'])}
+ return h?pickOne(['typeFx','typeSent']):'typeFx'}
 function secondType(it){return 'typeFx'}
 const triedEx=new Map();
 function ensureSentences(k,l){
@@ -412,10 +413,10 @@ async function startSession(lid){
  if(miss.length){go('prep');await Promise.all(miss.map(l=>ensureSentences(kid,l)));if(view!=='prep')return}
  const pools={};const P=it=>pools[it.lang]||(pools[it.lang]=pool(it.lang));
  let q=items.map(it=>mkEx(it,firstType(it),P(it)));
- items.filter(it=>(it.w.s||0)<=0).slice(0,3).forEach(it=>q.push(mkEx(it,secondType(it),P(it))));
+ items.filter(it=>(it.w.s||0)<=0).slice(0,6).forEach(it=>q.push(mkEx(it,secondType(it),P(it))));
  const byLang=items.filter(it=>it.lang===items[0].lang);
  if(byLang.length>=4&&byLang.some(it=>(it.w.s||0)<=1)){const ps=shuffle(byLang).slice(0,5);const idx=ps.map((_,i)=>i);q.splice(Math.ceil(q.length/2),0,{type:'pairs',items:ps,L:shuffle(idx),R:shuffle(idx),m:new Set(),selL:null,err:0,it:ps[0]})}
- q=q.slice(0,10);
+ q=q.slice(0,12);
  if(SR&&SPEAK_ON){const sp=shuffle(items.filter(it=>(it.w.s||0)>=1))[0]||(items.length>3?items[items.length-1]:null);if(sp){const c=mkEx(sp,'speak',P(sp));c.sent=!!sp.w.ex&&(sp.w.s||0)>=3;q.splice(Math.min(q.length,Math.ceil(q.length*0.7)),0,c)}}
  const withEx=items.filter(it=>it.w.ex).sort((a,b)=>(b.w.s||0)-(a.w.s||0));
  withEx.slice(0,withEx.length>=3?1:0).forEach((it,i)=>q.splice(q.length-i,0,mkEx(it,'build',P(it))));
@@ -430,14 +431,15 @@ function setFb(ok,title,detail){
 function score(ex,ok){
  const w=ex.it.w;S.checked=true;
  if(!ex.retry){S.answered++;w.seen=(w.seen||0)+1;if(ok){S.first++;S.xp+=10;w.s=Math.min(5,(w.s||0)+1)}else w.s=Math.max(0,(w.s||0)-1)}
- if(ok)S.correct++;else if(!ex.retry){S.mistakes.add(w);const c={...ex,retry:true,played:false};if(c.opts){c.opts=shuffle(c.opts);c.ans=c.opts.indexOf(ex.opts[ex.ans])}if(c.tiles){c.tiles=shuffle(c.tiles);c.picked=[]}S.q.push(c)}
+ if(ok)S.correct++;else if(!ex.retry){S.mistakes.add(w);const c=(ex.type==='pick'||ex.type==='pickRev'||ex.type==='listen')?{...mkEx(ex.it,'typeFx',S.pools(ex.it)),retry:true}:{...ex,retry:true,played:false};if(c.opts){c.opts=shuffle(c.opts);c.ans=c.opts.indexOf(ex.opts[ex.ans])}if(c.tiles){c.tiles=shuffle(c.tiles);c.picked=[]}S.q.push(c)}
 }
-const isSent=ex=>ex.type==='build'||ex.type==='fill'||ex.type==='fillPick'||(ex.type==='speak'&&ex.sent);
+const isSent=ex=>ex.type==='build'||ex.type==='typeSent'||ex.type==='fill'||ex.type==='fillPick'||(ex.type==='speak'&&ex.sent);
 function check(){
  if(S.checked)return;const ex=S.q[S.i],w=ex.it.w;let ok,note='';const sentence=ex.type==='build'||ex.type==='fill'||ex.type==='fillPick';
  if(ex.type==='build'){if(!ex.picked.length)return;ok=norm(ex.picked.map(i=>ex.tiles[i]).join(' '))===norm(tok(w.ex).join(' '));document.querySelectorAll('.tile').forEach(b=>b.disabled=true)}
  else if(ex.opts){if(S.sel==null)return;ok=S.sel===ex.ans;document.querySelectorAll('.opt').forEach((b,i)=>{if(i===ex.ans)b.classList.add('good');else if(i===S.sel&&!ok)b.classList.add('wrong')})}
  else if(ex.type==='speak'){if(!ex.heard)return;const tgt=ex.sent?w.ex:w.w;ok=ex.alts.some(h=>{const a=plain(h).replace(ART,''),b=plain(tgt).replace(ART,'');return a===b||a.includes(b)||lev(a,b)<=Math.max(1,Math.floor(b.length*.25))});if(!ok)note='Skús to ešte raz pomalšie.'}
+ else if(ex.type==='typeSent'){const a=$('#ans');if(!a||!a.value.trim())return;const x=plain(a.value),y=plain(w.ex),d=lev(x,y);ok=d<=Math.max(2,Math.floor(y.length*.12));if(ok&&d>0)note='Skoro presne! Správne je: '+w.ex;a.readOnly=true}
  else{const a=$('#ans');if(!a||!a.value.trim())return;const r=grade(a.value,ex.type==='typeSk'?w.t:ex.type==='fill'?w.f:w.w);ok=r.ok;note=r.note||'';a.readOnly=true}
  if(sentence){const g=$('.gap');if(g)g.textContent=w.f}
  score(ex,ok);say(isSent(ex)?w.ex:w.w,ex.it.lang);
