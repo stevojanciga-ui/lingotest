@@ -560,7 +560,7 @@ const ACT={
  again(){startSession(S?S.lid:'review')},
  async quit(){if(await ask('Skončiť lekciu? Body za ňu nedostaneš.','Skončiť')){saveKid(kid);go('home')}},
  say(){const ex=S.q[S.i],w=ex.it.w;say(isSent(ex)?w.ex:w.w,ex.it.lang)},
- opt(d,b){if(S.checked)return;S.sel=+d.i;document.querySelectorAll('.opt').forEach((x,i)=>x.classList.toggle('sel',i===S.sel));$('#checkBtn').disabled=false;const ex=S.q[S.i];if(ex.type==='fillPick'){const g=$('.gap');if(g)g.textContent=ex.opts[S.sel]}if(ex.type!=='pick'&&ex.type!=='fillPick')say(ex.opts[S.sel],ex.it.lang)},
+ opt(d,b){if(S.checked)return;S.sel=+d.i;document.querySelectorAll('.opt').forEach((x,i)=>x.classList.toggle('sel',i===S.sel));$('#checkBtn').disabled=false;const ex=S.q[S.i];if(ex.type==='fillPick'){const g=$('.gap');if(g)g.textContent=ex.opts[S.sel]}check()},
  tile(d){const ex=S.q[S.i];if(S.checked||ex.picked.includes(+d.i))return;ex.picked.push(+d.i);redrawEx()},
  untile(d){const ex=S.q[S.i];if(S.checked)return;ex.picked.splice(+d.i,1);redrawEx()},
  noSpeak(){const ex=S.q[S.i];try{ex.recog&&ex.recog.abort()}catch{}const c=mkEx(ex.it,'typeFx',S.pools(ex.it));c.retry=ex.retry;S.q[S.i]=c;S.sel=null;render()},
