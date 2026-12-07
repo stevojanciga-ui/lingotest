@@ -430,6 +430,7 @@ function score(ex,ok){
  if(!ex.retry){S.answered++;w.seen=(w.seen||0)+1;if(ok){S.first++;S.xp+=10;w.s=Math.min(5,(w.s||0)+1)}else w.s=Math.max(0,(w.s||0)-1)}
  if(ok)S.correct++;else if(!ex.retry){S.mistakes.add(w);const c={...ex,retry:true,played:false};if(c.opts){c.opts=shuffle(c.opts);c.ans=c.opts.indexOf(ex.opts[ex.ans])}if(c.tiles){c.tiles=shuffle(c.tiles);c.picked=[]}S.q.push(c)}
 }
+const isSent=ex=>ex.type==='build'||ex.type==='fill'||ex.type==='fillPick'||(ex.type==='speak'&&ex.sent);
 function check(){
  if(S.checked)return;const ex=S.q[S.i],w=ex.it.w;let ok,note='';const sentence=ex.type==='build'||ex.type==='fill'||ex.type==='fillPick';
  if(ex.type==='build'){if(!ex.picked.length)return;ok=norm(ex.picked.map(i=>ex.tiles[i]).join(' '))===norm(tok(w.ex).join(' '));document.querySelectorAll('.tile').forEach(b=>b.disabled=true)}
@@ -437,7 +438,7 @@ function check(){
  else if(ex.type==='speak'){if(!ex.heard)return;const tgt=ex.sent?w.ex:w.w;ok=ex.alts.some(h=>{const a=plain(h).replace(ART,''),b=plain(tgt).replace(ART,'');return a===b||a.includes(b)||lev(a,b)<=Math.max(1,Math.floor(b.length*.25))});if(!ok)note='Skús to ešte raz pomalšie.'}
  else{const a=$('#ans');if(!a||!a.value.trim())return;const r=grade(a.value,ex.type==='typeSk'?w.t:ex.type==='fill'?w.f:w.w);ok=r.ok;note=r.note||'';a.readOnly=true}
  if(sentence){const g=$('.gap');if(g)g.textContent=w.f}
- score(ex,ok);say(sentence?w.ex:w.w,ex.it.lang);
+ score(ex,ok);say(isSent(ex)?w.ex:w.w,ex.it.lang);
  const pair=sentence?`<b style="display:inline;font:inherit">${esc(w.ex)}</b><br>${esc(w.exT)}`:`<b style="display:inline;font:inherit">${esc(w.w)}</b> – ${esc(w.t)}`;
  if(ok)setFb(true,PRAISE[Math.floor(Math.random()*PRAISE.length)],note?esc(note):pair);
  else setFb(false,'Ešte nie. Správne je:',pair);
@@ -557,9 +558,9 @@ const ACT={
  review(){startSession('review')},
  again(){startSession(S?S.lid:'review')},
  async quit(){if(await ask('Skončiť lekciu? Body za ňu nedostaneš.','Skončiť')){saveKid(kid);go('home')}},
- say(){const ex=S.q[S.i];say(ex.it.w.w,ex.it.lang)},
- opt(d,b){if(S.checked)return;S.sel=+d.i;document.querySelectorAll('.opt').forEach((x,i)=>x.classList.toggle('sel',i===S.sel));$('#checkBtn').disabled=false;const ex=S.q[S.i];if(ex.type==='fillPick'){const g=$('.gap');if(g)g.textContent=ex.opts[S.sel]}if(ex.type!=='pick')say(ex.opts[S.sel],ex.it.lang)},
- tile(d){const ex=S.q[S.i];if(S.checked||ex.picked.includes(+d.i))return;ex.picked.push(+d.i);say(ex.tiles[+d.i],ex.it.lang);redrawEx()},
+ say(){const ex=S.q[S.i],w=ex.it.w;say(isSent(ex)?w.ex:w.w,ex.it.lang)},
+ opt(d,b){if(S.checked)return;S.sel=+d.i;document.querySelectorAll('.opt').forEach((x,i)=>x.classList.toggle('sel',i===S.sel));$('#checkBtn').disabled=false;const ex=S.q[S.i];if(ex.type==='fillPick'){const g=$('.gap');if(g)g.textContent=ex.opts[S.sel]}if(ex.type!=='pick'&&ex.type!=='fillPick')say(ex.opts[S.sel],ex.it.lang)},
+ tile(d){const ex=S.q[S.i];if(S.checked||ex.picked.includes(+d.i))return;ex.picked.push(+d.i);redrawEx()},
  untile(d){const ex=S.q[S.i];if(S.checked)return;ex.picked.splice(+d.i,1);redrawEx()},
  noSpeak(){const ex=S.q[S.i];try{ex.recog&&ex.recog.abort()}catch{}const c=mkEx(ex.it,'typeFx',S.pools(ex.it));c.retry=ex.retry;S.q[S.i]=c;S.sel=null;render()},
  mic(){listenMic()},
