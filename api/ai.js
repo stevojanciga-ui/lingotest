@@ -36,12 +36,10 @@ export default async function handler(req, res) {
   if (used > DAILY_LIMIT) return res.status(429).json({ error: "daily_limit" });
 
   try {
-    const msg = await client.beta.messages.create({
-      model: "claude-sonnet-5-5",
+    const msg = await client.messages.create({
+      model: "claude-haiku-5-5",
       max_tokens: 16000,
       output_config: { effort: "low" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       system: "You are the helper inside Slovíčkovo, a vocabulary trainer for Slovak schoolchildren. Only help with language-learning content. Always answer with the JSON the user asks for and nothing else.",
       messages: [{ role: "user", content: [...images, { type: "text", text: prompt }] }],
     });
