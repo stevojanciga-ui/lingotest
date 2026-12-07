@@ -37,3 +37,7 @@ begin
 end $$;
 revoke all on function public.bump_ai_usage() from public, anon;
 grant execute on function public.bump_ai_usage() to authenticated;
+
+-- Let signed-in users reach their own rows through the API (row level security still applies).
+grant select, insert, update, delete on public.kids to authenticated;
+grant select on public.ai_usage to authenticated;
