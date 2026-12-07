@@ -117,6 +117,8 @@ textarea{resize:vertical}
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:10px 0 4px}.wd{display:grid;justify-items:center;gap:2px;padding:6px 0;border-radius:12px;background:var(--tint)}.wd small{font-size:12px;color:var(--mute);font-weight:800}.wd span{font-size:20px;min-height:26px}
 .wd.on{background:light-dark(#fff1d6,#3a2a08)}.wd.fz{background:light-dark(#e3f4ff,#0f2a3d)}.wd.today{outline:3px solid var(--blue)}
 .streakpop{display:grid;gap:6px;justify-items:center;margin:8px auto 14px;padding:14px 18px;border-radius:22px;background:light-dark(#fff1d6,#3a2a08);max-width:420px}.streakpop b{font:800 44px 'Baloo 2',sans-serif;color:#e06a00}.streakpop small{color:var(--mute)}
+.hint{text-align:center;letter-spacing:2px;font-family:ui-monospace,monospace}
+.mic{width:84px;height:84px;border-radius:50%;border:0;font-size:38px;background:var(--blue);color:#fff;box-shadow:0 5px 0 var(--blueD);cursor:pointer;margin:10px auto}.mic.on{background:var(--coral);animation:pulse 1s infinite}@keyframes pulse{50%{transform:scale(1.08)}}
 </style>
 </head>
 <body>
@@ -328,15 +330,18 @@ function exHtml(ex){
   case 'pickRev':return `<p class="ask">Ako sa to povie ${po}?</p><div class="word"><b>${esc(w.t)}</b></div>${opts()}`;
   case 'listen':return `<p class="ask">Vypočuj si a vyber, čo počuješ</p><div class="word">${spk(true)}</div>${opts()}<button class="link" data-act="noListen">Teraz nemôžem počúvať</button>`;
   case 'typeSk':return `<p class="ask">Napíš slovensky</p><div class="word">${canSpeak()?spk():''}<b>${esc(w.w)}</b></div><input class="ans" id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tvoja odpoveď">`;
-  case 'typeFx':return `<p class="ask">Napíš ${po}</p><div class="word"><b>${esc(w.t)}</b></div><input class="ans" id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tvoja odpoveď">${lg==='de'?`<div class="keys">${['ä','ö','ü','ß'].map(k=>`<button data-act="key" data-k="${k}">${k}</button>`).join('')}</div>`:''}`;
+  case 'typeFx':return `<p class="ask">Napíš ${po}</p><div class="word"><b>${esc(w.t)}</b></div>${(w.s||0)<=1?`<p class="mute hint">Nápoveda: ${esc(hintOf(w.w))}</p>`:''}<input class="ans" id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Tvoja odpoveď">${lg==='de'?`<div class="keys">${['ä','ö','ü','ß'].map(k=>`<button data-act="key" data-k="${k}">${k}</button>`).join('')}</div>`:''}`;
   case 'fill':case 'fillPick':{const i=w.ex.toLowerCase().indexOf(w.f.toLowerCase());const a=w.ex.slice(0,Math.max(0,i)),b=w.ex.slice(Math.max(0,i)+w.f.length);
    return `<p class="ask">${ex.type==='fill'?'Doplň chýbajúce slovo':'Vyber slovo, ktoré chýba'}</p><div class="sent">${esc(a)}<span class="gap">${S.checked?esc(w.f):(ex.type==='fillPick'&&S.sel!=null?esc(ex.opts[S.sel]):'&nbsp;')}</span>${esc(b)}</div><p class="mute hint">${esc(w.exT)}</p>`+
    (ex.type==='fill'?`<input class="ans" id="ans" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Chýbajúce slovo">${lg==='de'?`<div class="keys">${['ä','ö','ü','ß'].map(k=>`<button data-act="key" data-k="${k}">${k}</button>`).join('')}</div>`:''}`:opts())}
   case 'build':return `<p class="ask">Prelož vetu ${po}</p><div class="word"><b class="sk">${esc(w.exT)}</b></div><div class="tiles ansline" aria-label="Tvoja veta">${ex.picked.map((ti,i)=>`<button class="tile" data-act="untile" data-i="${i}">${esc(ex.tiles[ti])}</button>`).join('')}</div><div class="tiles bank">${ex.tiles.map((t,i)=>{const u=ex.picked.includes(i);return `<button class="tile${u?' used':''}" data-act="tile" data-i="${i}"${u?' disabled':''}>${esc(t)}</button>`}).join('')}</div>`;
+  case 'speak':{const txt=ex.sent?w.ex:w.w;return `<p class="ask">Prečítaj nahlas ${po}</p><div class="word">${canSpeak()?spk():''}<b>${esc(txt)}</b></div><p class="mute hint">${esc(ex.sent?w.exT:w.t)}</p>
+   <div style="text-align:center"><button class="mic${ex.rec?' on':''}" data-act="mic" aria-label="Nahrať">🎤</button><p class="mute" id="heard">${ex.rec?'Počúvam…':ex.heard?'Počul som: <b>'+esc(ex.heard)+'</b>':'Ťukni na mikrofón a povedz to nahlas.'}</p></div>
+   <button class="link" data-act="noSpeak">Teraz nemôžem hovoriť</button>`}
   case 'pairs':return `<p class="ask">Spoj správne dvojice</p><div class="pairs"><div class="col">${ex.L.map(i=>`<button class="opt${ex.m.has(i)?' done':''}${ex.selL===i?' sel':''}" data-act="pl" data-k="${i}">${esc(ex.items[i].w.w)}</button>`).join('')}</div><div class="col">${ex.R.map(i=>`<button class="opt${ex.m.has(i)?' done':''}" data-act="pr" data-k="${i}">${esc(ex.items[i].w.t)}</button>`).join('')}</div></div>`;
  }
 }
-function redrawEx(){const ex=S.q[S.i];$('#exs').innerHTML=exHtml(ex);$('#checkBtn').disabled=!(ex.picked&&ex.picked.length)}
+function redrawEx(){const ex=S.q[S.i];$('#exs').innerHTML=exHtml(ex);$('#checkBtn').disabled=ex.type==='speak'?!ex.heard:!(ex.picked&&ex.picked.length)}
 function after(){
  if(view==='play'){const ex=S.q[S.i];const a=$('#ans');if(a){a.focus();a.addEventListener('input',()=>{if(!S.checked)$('#checkBtn').disabled=!a.value.trim()})}
   if(ex.type==='listen'&&!ex.played){ex.played=true;say(ex.it.w.w,ex.it.lang)}
@@ -358,15 +363,23 @@ function mkEx(it,type,P){
   ex.tiles=shuffle(tk.concat(extra.slice(0,Math.min(3,Math.max(2,tk.length>>1)))));ex.picked=[]}
  return ex;
 }
+function hintOf(x){const m=String(x).match(ART);const pre=m?m[0]:'';const r=String(x).slice(pre.length);return pre+r.split(' ').map(p=>p[0]+'_'.repeat(Math.max(0,p.length-1)).split('').join(' ')).join('   ')}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function listenMic(){const ex=S.q[S.i];if(!SR||S.checked||ex.rec)return;
+ try{window.speechSynthesis&&speechSynthesis.cancel()}catch{}
+ const r=new SR();ex.recog=r;r.lang=ex.it.lang==='de'?'de-DE':'en-GB';r.interimResults=false;r.maxAlternatives=5;
+ ex.rec=true;redrawEx();
+ r.onresult=e=>{const res=e.results[0];ex.alts=[...res].map(a=>a.transcript);ex.heard=ex.alts[0]};
+ r.onerror=e=>{ex.rec=false;if(e.error==='not-allowed'||e.error==='service-not-allowed'){toast('Mikrofón nie je povolený.');ACT.noSpeak();return}redrawEx()};
+ r.onend=()=>{ex.rec=false;redrawEx();$('#checkBtn').disabled=!ex.heard};
+ try{r.start()}catch{ex.rec=false;redrawEx()}}
 function firstType(it){const s=it.w.s||0,h=!!it.w.ex;
  if(s<=0)return 'pick';
- if(s===1)return pickOne(['pickRev',h?'fillPick':'typeSk']);
- if(s===2)return pickOne(['typeSk',h?'fillPick':(canSpeak()?'listen':'typeSk')]);
- if(s===3)return pickOne([h?'fill':'typeFx','typeSk']);
+ if(s===1)return pickOne(['typeFx','typeFx',h?'fillPick':'pickRev']);
+ if(s===2)return pickOne(['typeFx','typeSk',canSpeak()?'listen':'typeFx']);
+ if(s===3)return pickOne(['typeFx',h?'fill':'typeSk']);
  return pickOne(['typeFx',h?'fill':'typeFx'])}
-function secondType(it){const s=it.w.s||0,h=!!it.w.ex;
- if(s<=0)return h?'fillPick':pickOne([canSpeak()?'listen':'pickRev','typeSk']);
- return pickOne(['typeSk',h?'fill':'typeFx'])}
+function secondType(it){return 'typeFx'}
 const triedEx=new Map();
 function ensureSentences(k,l){
  if(!SAMPLE)return Promise.resolve();if(!triedEx.has(l.id))triedEx.set(l.id,genSentences(k,l).catch(()=>{}));return triedEx.get(l.id)}
@@ -397,12 +410,13 @@ async function startSession(lid){
  if(miss.length){go('prep');await Promise.all(miss.map(l=>ensureSentences(kid,l)));if(view!=='prep')return}
  const pools={};const P=it=>pools[it.lang]||(pools[it.lang]=pool(it.lang));
  let q=items.map(it=>mkEx(it,firstType(it),P(it)));
- items.filter(it=>(it.w.s||0)<=1).forEach(it=>q.push(mkEx(it,secondType(it),P(it))));
+ items.filter(it=>(it.w.s||0)<=0).slice(0,3).forEach(it=>q.push(mkEx(it,secondType(it),P(it))));
  const byLang=items.filter(it=>it.lang===items[0].lang);
- if(byLang.length>=4){const ps=shuffle(byLang).slice(0,5);const idx=ps.map((_,i)=>i);q.splice(Math.ceil(q.length/2),0,{type:'pairs',items:ps,L:shuffle(idx),R:shuffle(idx),m:new Set(),selL:null,err:0,it:ps[0]})}
- q=q.slice(0,13);
+ if(byLang.length>=4&&byLang.some(it=>(it.w.s||0)<=1)){const ps=shuffle(byLang).slice(0,5);const idx=ps.map((_,i)=>i);q.splice(Math.ceil(q.length/2),0,{type:'pairs',items:ps,L:shuffle(idx),R:shuffle(idx),m:new Set(),selL:null,err:0,it:ps[0]})}
+ q=q.slice(0,10);
+ if(SR){const sp=shuffle(items.filter(it=>(it.w.s||0)>=1))[0]||(items.length>3?items[items.length-1]:null);if(sp){const c=mkEx(sp,'speak',P(sp));c.sent=!!sp.w.ex&&(sp.w.s||0)>=3;q.splice(Math.min(q.length,Math.ceil(q.length*0.7)),0,c)}}
  const withEx=items.filter(it=>it.w.ex).sort((a,b)=>(b.w.s||0)-(a.w.s||0));
- withEx.slice(0,withEx.length>=5?2:withEx.length?1:0).forEach((it,i)=>q.splice(q.length-i,0,mkEx(it,'build',P(it))));
+ withEx.slice(0,withEx.length>=3?1:0).forEach((it,i)=>q.splice(q.length-i,0,mkEx(it,'build',P(it))));
  S={lid,items,q,i:0,goal:q.length,correct:0,first:0,answered:0,xp:0,mistakes:new Set(),sel:null,checked:false,pools:P};
  go('play');
 }
@@ -414,12 +428,13 @@ function setFb(ok,title,detail){
 function score(ex,ok){
  const w=ex.it.w;S.checked=true;
  if(!ex.retry){S.answered++;w.seen=(w.seen||0)+1;if(ok){S.first++;S.xp+=10;w.s=Math.min(5,(w.s||0)+1)}else w.s=Math.max(0,(w.s||0)-1)}
- if(ok)S.correct++;else{S.mistakes.add(w);const c={...ex,retry:true,played:false};if(c.opts){c.opts=shuffle(c.opts);c.ans=c.opts.indexOf(ex.opts[ex.ans])}if(c.tiles){c.tiles=shuffle(c.tiles);c.picked=[]}S.q.push(c)}
+ if(ok)S.correct++;else if(!ex.retry){S.mistakes.add(w);const c={...ex,retry:true,played:false};if(c.opts){c.opts=shuffle(c.opts);c.ans=c.opts.indexOf(ex.opts[ex.ans])}if(c.tiles){c.tiles=shuffle(c.tiles);c.picked=[]}S.q.push(c)}
 }
 function check(){
  if(S.checked)return;const ex=S.q[S.i],w=ex.it.w;let ok,note='';const sentence=ex.type==='build'||ex.type==='fill'||ex.type==='fillPick';
  if(ex.type==='build'){if(!ex.picked.length)return;ok=norm(ex.picked.map(i=>ex.tiles[i]).join(' '))===norm(tok(w.ex).join(' '));document.querySelectorAll('.tile').forEach(b=>b.disabled=true)}
  else if(ex.opts){if(S.sel==null)return;ok=S.sel===ex.ans;document.querySelectorAll('.opt').forEach((b,i)=>{if(i===ex.ans)b.classList.add('good');else if(i===S.sel&&!ok)b.classList.add('wrong')})}
+ else if(ex.type==='speak'){if(!ex.heard)return;const tgt=ex.sent?w.ex:w.w;ok=ex.alts.some(h=>{const a=plain(h).replace(ART,''),b=plain(tgt).replace(ART,'');return a===b||a.includes(b)||lev(a,b)<=Math.max(1,Math.floor(b.length*.25))});if(!ok)note='Skús to ešte raz pomalšie.'}
  else{const a=$('#ans');if(!a||!a.value.trim())return;const r=grade(a.value,ex.type==='typeSk'?w.t:ex.type==='fill'?w.f:w.w);ok=r.ok;note=r.note||'';a.readOnly=true}
  if(sentence){const g=$('.gap');if(g)g.textContent=w.f}
  score(ex,ok);say(sentence?w.ex:w.w,ex.it.lang);
@@ -546,6 +561,8 @@ const ACT={
  opt(d,b){if(S.checked)return;S.sel=+d.i;document.querySelectorAll('.opt').forEach((x,i)=>x.classList.toggle('sel',i===S.sel));$('#checkBtn').disabled=false;const ex=S.q[S.i];if(ex.type==='fillPick'){const g=$('.gap');if(g)g.textContent=ex.opts[S.sel]}if(ex.type!=='pick')say(ex.opts[S.sel],ex.it.lang)},
  tile(d){const ex=S.q[S.i];if(S.checked||ex.picked.includes(+d.i))return;ex.picked.push(+d.i);say(ex.tiles[+d.i],ex.it.lang);redrawEx()},
  untile(d){const ex=S.q[S.i];if(S.checked)return;ex.picked.splice(+d.i,1);redrawEx()},
+ noSpeak(){const ex=S.q[S.i];try{ex.recog&&ex.recog.abort()}catch{}const c=mkEx(ex.it,'typeFx',S.pools(ex.it));c.retry=ex.retry;S.q[S.i]=c;S.sel=null;render()},
+ mic(){listenMic()},
  noListen(){const ex=S.q[S.i];const c=mkEx(ex.it,'pickRev',S.pools(ex.it));c.retry=ex.retry;S.q[S.i]=c;S.sel=null;render()},
  key(d){const a=$('#ans');if(!a||a.readOnly)return;const p=a.selectionStart??a.value.length;a.value=a.value.slice(0,p)+d.k+a.value.slice(a.selectionEnd??p);a.focus();a.setSelectionRange(p+1,p+1);$('#checkBtn').disabled=false},
  pl(d){const ex=S.q[S.i];ex.selL=+d.k;render()},
