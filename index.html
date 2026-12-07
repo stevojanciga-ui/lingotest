@@ -365,6 +365,7 @@ function mkEx(it,type,P){
 }
 function hintOf(x){const m=String(x).match(ART);const pre=m?m[0]:'';const r=String(x).slice(pre.length);return pre+r.split(' ').map(p=>p[0]+'_'.repeat(Math.max(0,p.length-1)).split('').join(' ')).join('   ')}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const SPEAK_ON=false; // read-aloud card, off for now
 function listenMic(){const ex=S.q[S.i];if(!SR||S.checked||ex.rec)return;
  try{window.speechSynthesis&&speechSynthesis.cancel()}catch{}
  const r=new SR();ex.recog=r;r.lang=ex.it.lang==='de'?'de-DE':'en-GB';r.interimResults=false;r.maxAlternatives=5;
@@ -414,7 +415,7 @@ async function startSession(lid){
  const byLang=items.filter(it=>it.lang===items[0].lang);
  if(byLang.length>=4&&byLang.some(it=>(it.w.s||0)<=1)){const ps=shuffle(byLang).slice(0,5);const idx=ps.map((_,i)=>i);q.splice(Math.ceil(q.length/2),0,{type:'pairs',items:ps,L:shuffle(idx),R:shuffle(idx),m:new Set(),selL:null,err:0,it:ps[0]})}
  q=q.slice(0,10);
- if(SR){const sp=shuffle(items.filter(it=>(it.w.s||0)>=1))[0]||(items.length>3?items[items.length-1]:null);if(sp){const c=mkEx(sp,'speak',P(sp));c.sent=!!sp.w.ex&&(sp.w.s||0)>=3;q.splice(Math.min(q.length,Math.ceil(q.length*0.7)),0,c)}}
+ if(SR&&SPEAK_ON){const sp=shuffle(items.filter(it=>(it.w.s||0)>=1))[0]||(items.length>3?items[items.length-1]:null);if(sp){const c=mkEx(sp,'speak',P(sp));c.sent=!!sp.w.ex&&(sp.w.s||0)>=3;q.splice(Math.min(q.length,Math.ceil(q.length*0.7)),0,c)}}
  const withEx=items.filter(it=>it.w.ex).sort((a,b)=>(b.w.s||0)-(a.w.s||0));
  withEx.slice(0,withEx.length>=3?1:0).forEach((it,i)=>q.splice(q.length-i,0,mkEx(it,'build',P(it))));
  S={lid,items,q,i:0,goal:q.length,correct:0,first:0,answered:0,xp:0,mistakes:new Set(),sel:null,checked:false,pools:P};
