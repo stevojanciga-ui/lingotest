@@ -15,5 +15,5 @@ Hravý tréner slovíčok pre deti. Každý si založí vlastný účet (meno a 
    - `SUPABASE_URL` – Project URL zo Supabase (Settings → API)
    - `SUPABASE_PUBLISHABLE_KEY` – publishable key zo Supabase (sb_publishable_…; funguje aj starší anon key pod názvom `SUPABASE_ANON_KEY`)
    - `ANTHROPIC_API_KEY` – kľúč z console.anthropic.com
-   - `AI_DAILY_LIMIT` (nepovinné) – koľko AI volaní denne na účet, predvolene 60
+   - `AI_DAILY_LIMIT` (nepovinné) – koľko AI volaní denne na účet, predvolene 120
    → Deploy.

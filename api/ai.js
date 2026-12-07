@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
-const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT || 60);
+const DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT || 120);
 const MEDIA = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
 const SB_URL = process.env.SUPABASE_URL || "https://fpubxathnklmglnsmagv.supabase.co";

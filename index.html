@@ -119,6 +119,7 @@ textarea{resize:vertical}
 .streakpop{display:grid;gap:6px;justify-items:center;margin:8px auto 14px;padding:14px 18px;border-radius:22px;background:light-dark(#fff1d6,#3a2a08);max-width:420px}.streakpop b{font:800 44px 'Baloo 2',sans-serif;color:#e06a00}.streakpop small{color:var(--mute)}
 .hint{text-align:center;letter-spacing:2px;font-family:ui-monospace,monospace}
 .mic{width:84px;height:84px;border-radius:50%;border:0;font-size:38px;background:var(--blue);color:#fff;box-shadow:0 5px 0 var(--blueD);cursor:pointer;margin:10px auto}.mic.on{background:var(--coral);animation:pulse 1s infinite}@keyframes pulse{50%{transform:scale(1.08)}}
+.erow.doubt input{background:light-dark(#fff6cc,#3a3108);border-color:#e0b400}.doubtnote{background:light-dark(#fff6cc,#3a3108);border-radius:12px;padding:8px 12px;font-weight:700}
 </style>
 </head>
 <body>
@@ -297,7 +298,7 @@ const V={
   <button class="btn ghost" data-act="typed">Pokračovať</button></div>
   <button class="link" data-act="home">Späť</button>`},
  edit(){
-  const d=arg;return header()+`<h1>${d.id?'Upraviť lekciu':'Skontroluj slovíčka'}</h1><p class="mute">Oprav, čo treba. Zlé riadky zmaž krížikom.</p>
+  const d=arg;return header()+`<h1>${d.id?'Upraviť lekciu':'Skontroluj slovíčka'}</h1><p class="mute">Oprav, čo treba. Zlé riadky zmaž krížikom.</p>${d.words.some(w=>w.q)?`<p class="doubtnote">Žlté riadky Slovíčkovo nevie isto, skontroluj ich.</p>`:d.checked?`<p class="mute">✓ Slovíčkovo preklady skontrolovalo.</p>`:''}
   <div class="card"><div class="row"><label class="f">Názov lekcie<input id="eTitle" maxlength="60" value="${esc(d.title)}"></label>
   <label class="f">Jazyk<select id="eLang"><option value="en"${d.lang==='en'?' selected':''}>Angličtina</option><option value="de"${d.lang==='de'?' selected':''}>Nemčina</option></select></label></div>
   <div class="erow ehead"><span>Cudzí jazyk</span><span>Slovensky</span><span></span></div>
@@ -319,7 +320,7 @@ const V={
   ${miss.length?`<div class="card"><h2>Na tieto si daj pozor</h2><ul class="wl">${miss.map(w=>`<li><b>${esc(w.w)}</b> – ${esc(w.t)}</li>`).join('')}</ul></div>`:''}
   <div class="acts"><button class="btn ghost" data-act="again">Ešte raz</button><button class="btn" data-act="home">Pokračovať</button></div>`}
 };
-function rowHtml(w){return `<div class="erow"><input class="w" maxlength="80" value="${esc(w.w)}" aria-label="Cudzie slovo"><input class="t" maxlength="80" value="${esc(w.t)}" aria-label="Slovenský preklad"><button class="x" data-act="delRow" aria-label="Zmazať riadok">×</button></div>`}
+function rowHtml(w){return `<div class="erow${w.q?' doubt':''}"${w.q&&w.note?` title="${esc(w.note)}"`:''}><input class="w" maxlength="80" value="${esc(w.w)}" aria-label="Cudzie slovo"><input class="t" maxlength="80" value="${esc(w.t)}" aria-label="Slovenský preklad"><button class="x" data-act="delRow" aria-label="Zmazať riadok">×</button></div>`}
 
 function exHtml(ex){
  const w=ex.it.w,lg=ex.it.lang,po=(LANG[lg]||LANG.en).po;
@@ -491,7 +492,9 @@ For each give "w": the ${lg} word and "t": a short common Slovak translation.
 Also give "title": a short Slovak name for this set, max 30 characters, e.g. "${topic||'Základné slová'}".
 Reply with JSON only: {"title":"...","words":[{"w":"...","t":"..."}]}`);
    if(!title&&r&&r.title)title=String(r.title).slice(0,30);
-   const ws=(Array.isArray(r&&r.words)?r.words:[]).filter(x=>x&&x.w).map(x=>({w:String(x.w).trim().slice(0,80),t:String(x.t||'').trim().slice(0,80)}));
+   let ws=(Array.isArray(r&&r.words)?r.words:[]).filter(x=>x&&x.w).map(x=>({w:String(x.w).trim().slice(0,80),t:String(x.t||'').trim().slice(0,80)}));
+   msg.innerHTML=`<span class="spin"></span>Kontrolujem preklady… ${got.length} z ${n}`;
+   const v=await verifyWords(ws,lang);if(v.ok)ws=v.words.filter(x=>!x.q);
    let added=0;for(const w of ws){const k=norm(w.w);if(w.w&&w.t&&!seen.has(k)&&got.length<n){seen.add(k);got.push(w);added++}}
    if(!added)fails++;
   }catch(e){fails++;if(e&&e.code==='daily_limit'){msg.textContent=failMsg(e);break}}
@@ -501,6 +504,18 @@ Reply with JSON only: {"title":"...","words":[{"w":"...","t":"..."}]}`);
  for(let p=0;p<parts;p++)made.push({id:'l'+rid(),title:parts>1?`${base} ${p+1}/${parts}`:base,lang,created:now-p,plays:0,words:got.slice(p*size,(p+1)*size).map(w=>({w:w.w,t:w.t,s:0}))});
  kid.lessons=[...made,...kid.lessons];saveKid(kid);
  toast(`Hotovo! ${got.length} slovíčok v ${parts} ${parts===1?'lekcii':'lekciách'}.`);go('home');
+}
+// Second AI pass: fix wrong translations/spellings, flag doubtful items.
+async function verifyWords(words,lang){
+ if(!SAMPLE||!words.length)return{words,ok:false};
+ const lg=lang==='de'?'German':'English';
+ try{const r=await askJson(`You check a vocabulary list for a Slovak schoolchild learning ${lg}. Each item has "w" (${lg}) and "t" (Slovak translation).
+For every item, in the same order: fix obvious spelling mistakes in "w" (for German nouns make sure the article der/die/das is right) and make "t" a correct, short, common Slovak translation with proper diacritics. Set "q": true only if the item is not a real ${lg} word or phrase, or you cannot tell what it means; then also give "note": a short Slovak reason. Otherwise "q": false.
+Return exactly ${words.length} items. Reply with JSON only: {"words":[{"w":"...","t":"...","q":false}]}
+List: ${JSON.stringify(words.map(x=>({w:x.w,t:x.t})))}`);
+  const v=Array.isArray(r&&r.words)?r.words:[];if(v.length!==words.length)return{words,ok:false};
+  return{ok:true,words:words.map((x,i)=>{const y=v[i]||{};return{w:String(y.w||x.w).trim().slice(0,80),t:String(y.t||x.t).trim().slice(0,80),q:!!y.q,note:y.note?String(y.note).slice(0,120):''}})}
+ }catch{return{words,ok:false}}
 }
 async function scan(){
  const btn=$('#scanBtn'),msg=$('#scanMsg'),lang=$('#lang').value;btn.disabled=true;
@@ -515,7 +530,9 @@ Reply with JSON only: {"title":"...","lang":"en","words":[{"w":"...","t":"..."}]
   const words=cleanWords(r&&r.words);
   if(!words.length){msg.textContent='Na fotke som nenašla slovíčka. Skús ostrejšiu fotku alebo ich napíš.';btn.disabled=false;return}
   const lg=lang!=='auto'?lang:(r.lang==='de'||r.lang==='en'?r.lang:guessLang(words));
-  pics=[];go('edit',{title:String(r.title||'Nová lekcia').slice(0,60),lang:lg,words});
+  msg.innerHTML='<span class="spin"></span>Kontrolujem preklady…';
+  const v=await verifyWords(words,lg);
+  pics=[];go('edit',{title:String(r.title||'Nová lekcia').slice(0,60),lang:lg,words:v.words,checked:v.ok});
  }catch(e){msg.textContent=failMsg(e);btn.disabled=false}
 }
 async function typed(){
@@ -528,6 +545,7 @@ async function typed(){
   try{const r=await askJson(`Translate these ${lang==='de'?'German':'English'} vocabulary items into short, common Slovak a schoolchild would know. Reply with JSON only: {"words":[{"w":"original","t":"Slovak"}]} in the same order.\n`+JSON.stringify(missing.map(w=>w.w)));
    const tr=cleanWords(r&&r.words);missing.forEach((w,i)=>{if(tr[i]&&tr[i].t)w.t=tr[i].t})}catch(e){msg.textContent=failMsg(e)}
  }
+ if(SAMPLE){msg.innerHTML='<span class="spin"></span>Kontrolujem preklady…';const v=await verifyWords(words,lang);go('edit',{title:'Moje slovíčka',lang,words:v.words,checked:v.ok});return}
  go('edit',{title:'Moje slovíčka',lang,words});
 }
 
